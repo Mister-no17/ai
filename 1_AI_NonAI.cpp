@@ -1,132 +1,217 @@
 #include <iostream>
+#include <limits>
 using namespace std;
 
-char board[9];
+char board[3][3];
 
-// ---------- COMMON FUNCTIONS ----------
+// ---------- COMMON HELPER FUNCTIONS ----------
 
 void resetBoard() {
-    for(int i = 0; i < 9; i++)
-        board[i] = '1' + i;
+    char c = '1';
+    for(int i = 0; i < 3; i++)
+        for(int j = 0; j < 3; j++)
+            board[i][j] = c++;
 }
 
-void showBoard() {
+void printBoard() {
     cout << "\n";
-    for(int i = 0; i < 9; i++) {
-        cout << board[i] << " ";
-        if(i % 3 == 2) cout << "\n";
+    for(int i = 0; i < 3; i++) {
+        cout << " ";
+        for(int j = 0; j < 3; j++) {
+            cout << board[i][j];
+            if(j < 2) cout << " | ";
+        }
+        cout << "\n";
+        if(i < 2) cout << "---+---+---\n";
     }
+    cout << "\n";
 }
 
-bool win() {
-    int w[8][3] = {
-        {0,1,2},{3,4,5},{6,7,8},
-        {0,3,6},{1,4,7},{2,5,8},
-        {0,4,8},{2,4,6}
-    };
-    for(int i = 0; i < 8; i++)
-        if(board[w[i][0]] == board[w[i][1]] &&
-           board[w[i][1]] == board[w[i][2]])
-            return true;
+bool isMovesLeft() {
+    for(int i = 0; i < 3; i++)
+        for(int j = 0; j < 3; j++)
+            if(board[i][j] != 'X' && board[i][j] != 'O')
+                return true;
     return false;
 }
 
-int aiMove() {   // Simple rule-based AI
-    for(int i = 0; i < 9; i++)
-        if(board[i] != 'X' && board[i] != 'O')
-            return i;
-    return -1;
+char checkWin() {
+    // rows
+    for(int i = 0; i < 3; i++)
+        if(board[i][0] == board[i][1] && board[i][1] == board[i][2])
+            return board[i][0];
+    // cols
+    for(int j = 0; j < 3; j++)
+        if(board[0][j] == board[1][j] && board[1][j] == board[2][j])
+            return board[0][j];
+    // diagonals
+    if(board[0][0] == board[1][1] && board[1][1] == board[2][2])
+        return board[0][0];
+    if(board[0][2] == board[1][1] && board[1][1] == board[2][0])
+        return board[0][2];
+    return ' '; // no winner yet
 }
 
-// ---------- NON-AI ----------
-void humanVsHuman() {
+bool placeMove(int cell, char symbol) {
+    if(cell < 1 || cell > 9) return false;
+    int r = (cell - 1) / 3;
+    int c = (cell - 1) % 3;
+    if(board[r][c] == 'X' || board[r][c] == 'O') return false;
+    board[r][c] = symbol;
+    return true;
+}
+
+// ---------- NON-AI TECHNIQUE: HUMAN vs HUMAN ----------
+
+void playHumanVsHuman() {
     resetBoard();
-    char player = 'X';
-
-    for(int turn = 0; turn < 9; ) {
-        showBoard();
-        int m;
-        cout << "Player " << player << " move (1-9): ";
-        cin >> m;
-
-        if(m < 1 || m > 9 || board[m-1] == 'X' || board[m-1] == 'O') {
-            cout << "Invalid move! Try again.\n";
+    char current = 'X';
+    while(true) {
+        printBoard();
+        cout << "Player " << current << ", enter cell (1-9): ";
+        int cell;
+        cin >> cell;
+        if(!placeMove(cell, current)) {
+            cout << "Invalid move, try again.\n";
             continue;
         }
 
-        board[m-1] = player;
-
-        if(win()) {
-            showBoard();
-            cout << "Player " << player << " wins!\n";
-            return;
+        char winner = checkWin();
+        if(winner == 'X' || winner == 'O') {
+            printBoard();
+            cout << "Player " << winner << " wins!\n";
+            break;
+        }
+        if(!isMovesLeft()) {
+            printBoard();
+            cout << "It's a draw!\n";
+            break;
         }
 
-        player = (player == 'X') ? 'O' : 'X';
-        turn++;
+        current = (current == 'X' ? 'O' : 'X');
     }
-
-    showBoard();
-    cout << "Draw!\n";
 }
 
-// ---------- AI ----------
-void humanVsAI() {
+// ---------- AI TECHNIQUE: HUMAN vs COMPUTER (Minimax) ----------
+
+int evaluateBoard() {
+    char winner = checkWin();
+    if(winner == 'O') return +10;   // AI
+    if(winner == 'X') return -10;   // Human
+    return 0;
+}
+
+int minimax(bool isMax) {
+    int score = evaluateBoard();
+    if(score == 10 || score == -10) return score;
+    if(!isMovesLeft()) return 0;
+
+    if(isMax) {
+        int best = -1000;
+        for(int i = 0; i < 3; i++) {
+            for(int j = 0; j < 3; j++) {
+                if(board[i][j] != 'X' && board[i][j] != 'O') {
+                    char backup = board[i][j];
+                    board[i][j] = 'O'; // AI move
+                    best = max(best, minimax(false));
+                    board[i][j] = backup;
+                }
+            }
+        }
+        return best;
+    } else {
+        int best = 1000;
+        for(int i = 0; i < 3; i++) {
+            for(int j = 0; j < 3; j++) {
+                if(board[i][j] != 'X' && board[i][j] != 'O') {
+                    char backup = board[i][j];
+                    board[i][j] = 'X'; // Human move
+                    best = min(best, minimax(true));
+                    board[i][j] = backup;
+                }
+            }
+        }
+        return best;
+    }
+}
+
+int findBestMove() {
+    int bestVal = -1000;
+    int bestCell = -1;
+
+    for(int cell = 1; cell <= 9; cell++) {
+        int r = (cell - 1) / 3;
+        int c = (cell - 1) % 3;
+        if(board[r][c] != 'X' && board[r][c] != 'O') {
+            char backup = board[r][c];
+            board[r][c] = 'O'; // try AI move
+            int moveVal = minimax(false);
+            board[r][c] = backup;
+            if(moveVal > bestVal) {
+                bestVal = moveVal;
+                bestCell = cell;
+            }
+        }
+    }
+    return bestCell;
+}
+
+void playHumanVsAI() {
     resetBoard();
+    char human = 'X';
+    char ai    = 'O';
+    char current = human;
 
-    for(int turn = 0; turn < 9; ) {
-        showBoard();
-
-        if(turn % 2 == 0) {  // Human
-            int m;
-            cout << "Your move (1-9): ";
-            cin >> m;
-
-            if(m < 1 || m > 9 || board[m-1] == 'X' || board[m-1] == 'O') {
-                cout << "Invalid move! Try again.\n";
+    while(true) {
+        printBoard();
+        if(current == human) {
+            cout << "Your turn (X). Enter cell (1-9): ";
+            int cell;
+            cin >> cell;
+            if(!placeMove(cell, human)) {
+                cout << "Invalid move, try again.\n";
                 continue;
             }
-
-            board[m-1] = 'X';
-        } 
-        else {              // Computer
-            int m = aiMove();
-            board[m] = 'O';
-            cout << "Computer played\n";
+        } else {
+            cout << "Computer's turn (O)...\n";
+            int bestCell = findBestMove();
+            placeMove(bestCell, ai);
         }
 
-        if(win()) {
-            showBoard();
-            if(turn % 2 == 0) cout << "You win!\n";
-            else cout << "Computer wins!\n";
-            return;
+        char winner = checkWin();
+        if(winner == human) {
+            printBoard();
+            cout << "You win!\n";
+            break;
+        } else if(winner == ai) {
+            printBoard();
+            cout << "Computer wins!\n";
+            break;
+        } else if(!isMovesLeft()) {
+            printBoard();
+            cout << "It's a draw!\n";
+            break;
         }
 
-        turn++;
+        current = (current == human ? ai : human);
     }
-
-    showBoard();
-    cout << "Draw!\n";
 }
 
-// ---------- MAIN MENU ----------
+// ---------- MAIN ----------
+
 int main() {
     int choice;
-
     do {
-        cout << "\nTIC TAC TOE\n";
-        cout << "1. Non-AI (Human vs Human)\n";
-        cout << "2. AI (Human vs Computer)\n";
+        cout << "TIC TAC TOE\n";
+        cout << "1. Non-AI: Human vs Human\n";
+        cout << "2. AI: Human vs Computer (Minimax)\n";
         cout << "3. Exit\n";
         cout << "Enter choice: ";
         cin >> choice;
 
-        if(choice == 1)
-            humanVsHuman();
-        else if(choice == 2)
-            humanVsAI();
-        else if(choice != 3)
-            cout << "Invalid choice!\n";
+        if(choice == 1)      playHumanVsHuman();
+        else if(choice == 2) playHumanVsAI();
+        else if(choice != 3) cout << "Invalid choice.\n";
 
     } while(choice != 3);
 
